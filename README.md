@@ -130,6 +130,7 @@ Example of a code I am using on my Truenas server to give me automatic fan curve
 
 # -----------------------------
 # Configuration
+# -----------------------------
 
 API_URL="http://X.X.X.X/api/all"
 API_KEY="ARandomAPIkeyforthesakeofgithubshowcase"
@@ -148,6 +149,7 @@ TEMP_HISTORY=()
 
 # -----------------------------
 # Get CPU temperature
+# -----------------------------
 
 get_temp() {
 
@@ -162,7 +164,7 @@ get_temp() {
 
 # -----------------------------
 # Calculate average temperature
-
+# -----------------------------
 
 average_temp() {
 
@@ -191,35 +193,25 @@ fan_curve() {
 
     local temp=$1
 
-
     if (( temp <= 52 )); then
 
         echo 25
 
-
     elif (( temp <= 55 )); then
 
-        # 52-55C : 25-31%
         echo $((25 + (temp-52)*2))
-
 
     elif (( temp <= 60 )); then
 
-        # 55-60C : 31-41%
         echo $((31 + (temp-55)*2))
-
 
     elif (( temp <= 65 )); then
 
-        # 60-65C : 41-51%
-        echo $((45 + (temp-60)*2))
-
+        echo $((41 + (temp-60)*2))
 
     elif (( temp <= 70 )); then
 
-        # 65-70C : 51-80%
-        echo $((55 + (temp-65)*6))
-
+        echo $((51 + (temp-65)*29/5))
 
     else
 
@@ -228,10 +220,9 @@ fan_curve() {
     fi
 }
 
-
 # -----------------------------
 # Limit fan speed changes
-
+# -----------------------------
 
 limit_change() {
 
@@ -269,21 +260,35 @@ limit_change() {
 
 # -----------------------------
 # Send fan command
-
+# -----------------------------
 
 set_fan() {
 
     local speed=$1
+    local response
 
-    curl -s \
-    "${API_URL}?value=${speed}&key=${API_KEY}" \
-    >/dev/null
+    response=$(curl -sS --fail --max-time 5 \
+        --get \
+        --data-urlencode "value=${speed}" \
+        --data-urlencode "key=${API_KEY}" \
+        "$API_URL")
+
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Failed to communicate with fan controller"
+        return 1
+    fi
+
+    if [[ "$response" != "OK" ]]; then
+        echo "ERROR: Unexpected API response: $response"
+        return 1
+    fi
+
+    return 0
 }
-
 
 # -----------------------------
 # Main loop
-
+# -----------------------------
 
 echo "TrueNAS fan controller started"
 
@@ -332,9 +337,15 @@ do
 
         echo "$(date '+%F %T') CPU:${TEMP}C AVG:${AVG_TEMP}C FAN:${NEW_SPEED}%"
 
-        set_fan "$NEW_SPEED"
+        if set_fan "$NEW_SPEED"; then
 
-        CURRENT_SPEED=$NEW_SPEED
+                CURRENT_SPEED=$NEW_SPEED
+
+        else
+
+                echo "WARNING: Fan speed was not updated"
+
+        fi
 
     else
 
