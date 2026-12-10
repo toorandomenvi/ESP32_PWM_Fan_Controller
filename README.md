@@ -143,6 +143,7 @@ MIN_SPEED=25
 MAX_SPEED=80
 
 CURRENT_SPEED=25
+FIRST_RUN=true
 
 TEMP_HISTORY=()
 
@@ -333,14 +334,15 @@ do
     NEW_SPEED=$(limit_change "$TARGET_SPEED" "$CURRENT_SPEED")
 
 
-    if (( NEW_SPEED != CURRENT_SPEED )); then
+    if (( NEW_SPEED != CURRENT_SPEED )) || [[ "$FIRST_RUN" == "true" ]]; then
 
         echo "$(date '+%F %T') CPU:${TEMP}C AVG:${AVG_TEMP}C FAN:${NEW_SPEED}%"
 
         if set_fan "$NEW_SPEED"; then
 
                 CURRENT_SPEED=$NEW_SPEED
-
+                FIRST_RUN=false
+                echo "$(date '+%F %T') ESP32 acknowledged fan speed: ${NEW_SPEED}%"
         else
 
                 echo "WARNING: Fan speed was not updated"
